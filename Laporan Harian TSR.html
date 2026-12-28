@@ -81,8 +81,12 @@
       <input id="tsr-custom" type="text" placeholder="Tulis nama TSR" style="margin-top:8px;" hidden>
     </div>
     <div class="row2 field">
-      <div><label for="area">Area</label><input id="area" type="text" placeholder="Area"></div>
-      <div><label for="dist">Distributor</label><input id="dist" type="text" placeholder="Distributor"></div>
+      <div><label for="area">Area</label><input id="area" type="text" placeholder="otomatis dari nama" readonly></div>
+      <div><label for="dist">Distributor</label><input id="dist" type="text" placeholder="otomatis dari nama" readonly></div>
+    </div>
+    <div class="field" id="dist-pick-wrap" hidden>
+      <label>Distributor yang ditangani hari ini</label>
+      <div class="chips" id="dist-pick"></div>
     </div>
     <div class="row2 field">
       <div><label for="tgl">Tanggal</label><input id="tgl" type="date"></div>
@@ -115,7 +119,7 @@
     <div class="sub-block" data-act="Joint Visit" hidden>
       <h3>JOINT VISIT</h3>
       <div class="row2 field">
-        <div><label>Dengan (salesman / atasan)</label><input id="jv-with" type="text" placeholder="mis. Budi – salesman Aries"></div>
+        <div><label>Dengan (salesman / atasan)</label><input id="jv-with" type="text" placeholder="mis. Budi – salesman distributor"></div>
         <div><label>Wilayah / kota</label><input id="jv-area" type="text" placeholder="mis. Surabaya Timur"></div>
       </div>
       <div class="row2 field">
@@ -196,12 +200,12 @@ const $$ = (s, c=document) => Array.from(c.querySelectorAll(s));
 const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 
 const TSR = [
-  {n:'Yoki Pradipta', a:'Jawa Timur', d:'Aries Centaurus'},
-  {n:'Tara Anditya', a:'Jawa Barat', d:'Adyaceda Jabar'},
-  {n:'Erick Sompie', a:'Jakarta (Jabotabek)', d:'Adyaceda Jabotabek'},
-  {n:'Wahyu', a:'', d:''},
-  {n:'Jov Loga Sembiring', a:'', d:''},
-  {n:'M. Ariq Ghoniy', a:'', d:''},
+  {n:'Yoki Pradipta', a:'Jawa Timur', d:['Aries Centaurus']},
+  {n:'M. Ariq Ghoniy', a:'Jateng + DIY', d:['Inti Prima Makmur (IPM)','Inti Andika Makmur (IAM)']},
+  {n:'Erick Sompie', a:'Jabotabek', d:['Adyaceda Jabotabek']},
+  {n:'Tara Anditya', a:'Jawa Barat', d:['Adyaceda Jabar']},
+  {n:'Jov Loga Sembiring', a:'Medan – Pekanbaru', d:['Inti Surya Medan','Multi Agribestfood']},
+  {n:'Wahyu', a:'Makassar – Manado', d:['Surya Nasional Sejahtera']},
 ];
 const ACTS = ['Lapangan','Joint Visit','Meeting','Kantor (Admin)','Izin / Cuti'];
 const ADM = ['Rekap sell out','Update data outlet','Follow up penagihan','Laporan ke pusat','Input PO / order','Persiapan event / program'];
@@ -211,12 +215,26 @@ $('#tsr').innerHTML = '<option value="">Pilih nama</option>' + TSR.map(t => `<op
 $('#acts').innerHTML = ACTS.map(a => `<button type="button" class="chip" data-v="${a}">${a}</button>`).join('');
 $('#adm').innerHTML = ADM.map(a => `<button type="button" class="chip" data-v="${a}">${a}</button>`).join('');
 
-$('#tsr').addEventListener('change', () => {
-  const v = $('#tsr').value; $('#tsr-custom').hidden = v !== '__other__';
-  const t = TSR.find(x => x.n === v);
-  if(t){ if(t.a) $('#area').value = t.a; if(t.d) $('#dist').value = t.d; }
-  recalc();
-});
+function applyTsr(keepPick){
+  const v = $('#tsr').value, t = TSR.find(x => x.n === v), other = v === '__other__';
+  $('#tsr-custom').hidden = !other;
+  $('#area').readOnly = $('#dist').readOnly = !other;
+  $('#area').placeholder = $('#dist').placeholder = other ? 'tulis manual' : 'otomatis dari nama';
+  const wrap = $('#dist-pick-wrap'), box = $('#dist-pick');
+  if(t){
+    $('#area').value = t.a; $('#dist').value = t.d.join(', ');
+    const prev = keepPick || [];
+    box.innerHTML = t.d.map(d => `<button type="button" class="chip ${(!prev.length || prev.includes(d)) ? 'on' : ''}" data-v="${d}">${d}</button>`).join('');
+    $$('.chip', box).forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); if(!$$('.chip.on', box).length) b.classList.add('on'); recalc(); }));
+    wrap.hidden = t.d.length < 2;
+  } else { if(!other){ $('#area').value = ''; $('#dist').value = ''; } box.innerHTML = ''; wrap.hidden = true; }
+}
+function distToday(){
+  const t = TSR.find(x => x.n === $('#tsr').value);
+  if(t && t.d.length > 1) return $$('#dist-pick .chip.on').map(b => b.dataset.v).join(', ');
+  return val('dist');
+}
+$('#tsr').addEventListener('change', () => { applyTsr(); recalc(); });
 $$('#acts .chip').forEach(b => b.addEventListener('click', () => {
   b.classList.toggle('on');
   if(b.dataset.v === 'Izin / Cuti' && b.classList.contains('on')) $$('#acts .chip').forEach(o => { if(o !== b) o.classList.remove('on'); });
@@ -289,7 +307,8 @@ function recalc(){
   const L = [];
   L.push('*LAPORAN HARIAN TSR*');
   L.push(`Nama : ${nama}`);
-  L.push(`Area : ${val('area') || '-'} | Dist : ${val('dist') || '-'}`);
+  L.push(`Area : ${val('area') || '-'}`);
+  L.push(`Dist : ${distToday() || '-'}`);
   L.push(`Tgl  : ${fmtTgl($('#tgl').value)}`);
   L.push('');
   L.push(`*Kegiatan:* ${a.length ? a.join(' + ') : '(pilih kegiatan)'}`);
@@ -340,7 +359,7 @@ function recalc(){
   if(lap && !visits.length) w.push('Kegiatan Lapangan dipilih tapi belum ada outlet.');
   $('#warn').style.display = w.length ? 'block' : 'none'; $('#warn').textContent = '⚠ ' + w.join(' ');
 
-  store.set('tsr-id', JSON.stringify({tsr:$('#tsr').value, custom:val('tsr-custom'), area:val('area'), dist:val('dist'), tgt:val('tgt-visit')}));
+  store.set('tsr-id', JSON.stringify({tsr:$('#tsr').value, custom:val('tsr-custom'), area:val('area'), dist:val('dist'), pick:$$('#dist-pick .chip.on').map(b => b.dataset.v), tgt:val('tgt-visit')}));
   return text;
 }
 
@@ -374,8 +393,9 @@ $('#btn-reset').addEventListener('click', () => {
 { const n = new Date(); $('#tgl').value = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; }
 try {
   const s = JSON.parse(store.get('tsr-id') || 'null');
-  if(s){ $('#tsr').value = s.tsr || ''; $('#tsr-custom').value = s.custom || ''; $('#tsr-custom').hidden = s.tsr !== '__other__';
-    $('#area').value = s.area || ''; $('#dist').value = s.dist || ''; $('#tgt-visit').value = s.tgt || ''; }
+  if(s){ $('#tsr').value = s.tsr || ''; $('#tsr-custom').value = s.custom || ''; applyTsr(s.pick);
+    if(s.tsr === '__other__'){ $('#area').value = s.area || ''; $('#dist').value = s.dist || ''; }
+    $('#tgt-visit').value = s.tgt || ''; }
 } catch(e){}
 syncBlocks(); recalc();
 </script>
