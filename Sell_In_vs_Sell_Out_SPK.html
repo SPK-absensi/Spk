@@ -156,6 +156,7 @@ body.printing .flu th:first-child,body.printing .flu td:first-child,body.printin
 .dbt td{white-space:normal}
 .src{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700}
 .src.db{background:var(--goodSoft);color:var(--good)}.src.ls{background:var(--warnSoft);color:var(--warn)}.src.df{background:var(--surface2);color:var(--muted)}
+#cmpTbl .up{color:var(--good);font-weight:700}#cmpTbl .dn{color:var(--bad);font-weight:700}
 </style>
 </head>
 <body>
@@ -223,6 +224,11 @@ body.printing .flu th:first-child,body.printing .flu td:first-child,body.printin
   <div id="viewTT" hidden>
     <div class="panel"><h2>Trend Sell In vs Target</h2><div class="sub" id="ttInfo" style="margin:0"></div>
       <div class="grid kpis" id="ttKpi" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"></div></div>
+<div class="panel" style="margin-top:12px"><div class="otools" style="justify-content:space-between;margin-bottom:4px"><div><h2>Perbandingan per Tahun: Sell In vs Target</h2><div class="sub" id="cmpSub" style="margin:0"></div></div><button class="pbtn pri" id="cmpExp">&#11015; Export Excel</button></div>
+      <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:8px"><div id="cmpBoxV" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px"><h2 style="font-size:15px">Value (Rp)</h2><div class="sub" id="cmpSV" style="margin-bottom:4px"></div><div class="chart" style="height:250px"><canvas id="cmpChV"></canvas></div></div><div id="cmpBoxK" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px"><h2 style="font-size:15px">Volume (kg)</h2><div class="sub" id="cmpSK" style="margin-bottom:4px"></div><div class="chart" style="height:250px"><canvas id="cmpChK"></canvas></div></div><div id="cmpBoxE" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px"><h2 style="font-size:15px">Elite Crème (pcs)</h2><div class="sub" id="cmpSE" style="margin-bottom:4px"></div><div class="chart" style="height:250px"><canvas id="cmpChE"></canvas></div></div><div id="cmpBoxZ" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px"><h2 style="font-size:15px">SPK Zak (zak)</h2><div class="sub" id="cmpSZ" style="margin-bottom:4px"></div><div class="chart" style="height:250px"><canvas id="cmpChZ"></canvas></div></div></div>
+      <div class="legend"><span style="--c:#8FA9CF">Sell In 2025</span><span style="--c:var(--si)">Sell In 2026</span><span style="--c:#0F8B8D">Target 2027</span></div>
+      <div class="otools" style="justify-content:space-between;margin:14px 0 6px"><h2 id="cmpTH" style="margin:0"></h2><div class="seg" id="cmpSeg"><button data-m="V">Value</button><button data-m="K">Kg</button><button data-m="E">Pcs Elite</button><button data-m="Z">Zak</button></div></div>
+      <div class="tblwrap"><table id="cmpTbl"></table></div></div>
 <div class="panel" id="ttBoxV" style="margin-top:12px"><h2>Value (Rp) · Sell In vs Target</h2><div class="sub" id="ttSubV"></div><div class="chart" style="height:330px"><canvas id="ttChV"></canvas></div></div>
 <div class="panel" id="ttBoxK" style="margin-top:12px"><h2>Volume (kg) · Sell In vs Target</h2><div class="sub" id="ttSubK"></div><div class="chart" style="height:330px"><canvas id="ttChK"></canvas></div></div>
 <div class="panel" id="ttBoxE" style="margin-top:12px"><h2>Elite Crème (pcs) · Sell In vs Target</h2><div class="sub" id="ttSubE"></div><div class="chart" style="height:330px"><canvas id="ttChE"></canvas></div></div>
@@ -1317,7 +1323,60 @@ function renderTT(){
     b+='<tr><td>'+pl(m)+'</td>'+act.map(([id])=>{const r=D.res[id];return '<td class="n">'+(r.si[m]?nf(r.si[m]):'–')+'</td><td class="n" style="color:'+TGC+'">'+(m in r.tg?nf(r.tg[m]):'')+'</td>';}).join('')+'<td class="n">'+(v.tg[m]&&v.si[m]?stPill(v.si[m]/v.tg[m]*100,true):'')+'</td></tr>';});
   $('#ttMon').innerHTML=b+'</tbody>';
 }
-function renderAll(){ if(view==='viewOutlet')renderOutlet(); else if(view==='viewSku')renderSku(); else if(view==='viewCnt')renderCnt();  else if(view==='viewChA'||view==='viewChP'||view==='viewChD')renderCharts(); else if(view==='viewPvA')renderPvA(); else if(view==='viewSls')renderSls(); else if(view==='viewFso')renderFso(); else if(view==='viewFol')renderFol(); else if(view==='viewDb')renderDb(); else if(view==='viewTT')renderTT(); else {render();renderVT();} }
+/* ---------- Perbandingan per tahun: SI y-2, SI y-1, Target y ---------- */
+let cmpM='V';
+function cmpData(){
+  const T=TGv(),ty=T.year||2027,yrs=[ty-2,ty-1];
+  const gs=Object.keys(T.g).filter(g=>!st.dists.length||tgMembers(g).some(d=>st.dists.indexOf(d)>-1));
+  const catOk=c=>!st.cat||st.cat===c;
+  const rows=gs.map(g=>{const mem=new Set(tgMembers(g).filter(d=>!st.dists.length||st.dists.indexOf(d)>-1));
+    const L=F.filter(f=>f.s==='SI'&&mem.has(f.d)&&catOk(PBY[f.k].cat));const r={g};
+    TTM.forEach(([id,lbl,u,fn,keys])=>{const ks=keys.filter(k=>catOk(k[0]==='E'?'Elite Crème':'SPK Zak'));
+      r[id]={has:ks.length>0,y:yrs.map(y=>L.filter(f=>f.p.startsWith(y+'-')).reduce((a,f)=>a+fn(f),0)),t:ks.reduce((a,k)=>a+((T.g[g][k]||[]).reduce((x,v)=>x+(v||0),0)),0)};});
+    return r;});
+  const tot={g:'TOTAL'};TTM.forEach(([id])=>{tot[id]={has:rows.some(r=>r[id].has),y:yrs.map((_,i)=>rows.reduce((a,r)=>a+r[id].y[i],0)),t:rows.reduce((a,r)=>a+r[id].t,0)};});
+  const nm=yrs.map(y=>MONTHS.filter(m=>m.startsWith(y+'-')&&F.some(f=>f.s==='SI'&&f.p===m)).length);
+  return {ty,yrs,rows,tot,nm};
+}
+const grw=(a,b)=>b?(a/b-1)*100:null;
+const gTxt=v=>v===null?'—':(v>=0?'+':'')+nf(v,1)+'%';
+function renderCmp(){
+  const D=cmpData(),mut=css('--muted'),grid=css('--grid'),C=['#8FA9CF',css('--si'),'#0F8B8D'];
+  const yl=[D.yrs[0]+(D.nm[0]&&D.nm[0]<12?' ('+D.nm[0]+' bln)':''),D.yrs[1]+(D.nm[1]&&D.nm[1]<12?' ('+D.nm[1]+' bln)':''),'Target '+D.ty];
+  $('#cmpSub').textContent='Sell In net retur '+D.yrs[0]+' & '+D.yrs[1]+' vs Target '+D.ty+' · '+(D.rows.length+' distributor')+' · '+(st.cat||'Elite + Zak')+(D.nm[0]<12?' · '+D.yrs[0]+' hanya '+D.nm[0]+' bulan data (awal Sell In)':'');
+  TTM.forEach(([id,lbl,u])=>{const r=D.tot[id],box=$('#cmpBox'+id);box.hidden=!r.has;if(!r.has)return;
+    const v=[r.y[0],r.y[1],r.t],uu=u==='zak'||u==='pcs'?'qty':u;
+    $('#cmpS'+id).innerHTML=D.yrs[1]+' vs '+D.yrs[0]+': <b>'+gTxt(grw(v[1],v[0]))+'</b> · Target '+D.ty+' vs '+D.yrs[1]+': <b>'+gTxt(grw(v[2],v[1]))+'</b>';
+    const o={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmtT(c.raw,u)}}},
+      scales:{x:{grid:{display:false},ticks:{color:mut,maxRotation:0,font:{weight:'700'}}},y:{grid:{color:grid},grace:'15%',ticks:{color:mut,callback:x=>shortNum(x,uu)}}}};
+    draw('cmpCh'+id,{type:'bar',data:{labels:yl,datasets:[{label:lbl,data:v,backgroundColor:C,borderRadius:6,barPercentage:.6}]},options:o},uu);
+    if(charts['cmpCh'+id]){charts['cmpCh'+id].$fmt=x=>shortNum(x,uu);charts['cmpCh'+id].update('none');}
+  });
+  document.querySelectorAll('#cmpSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===cmpM));
+  const lb=TTM.find(x=>x[0]===cmpM);
+  let h='<thead><tr><th>Distributor</th><th class="n">Sell In '+yl[0]+'</th><th class="n">Sell In '+yl[1]+'</th><th class="n">Target '+D.ty+'</th><th class="n">'+D.yrs[1]+' vs '+D.yrs[0]+'</th><th class="n">Target vs '+D.yrs[1]+'</th><th class="n">Kontribusi Target</th></tr></thead><tbody>';
+  const line=(r,cls)=>{const x=r[cmpM];if(!x.has)return '';const g1=grw(x.y[1],x.y[0]),g2=grw(x.t,x.y[1]);
+    return '<tr'+(cls?' class="'+cls+'"':'')+'><td>'+esc(r.g)+'</td><td class="n">'+nf(x.y[0])+'</td><td class="n">'+nf(x.y[1])+'</td><td class="n" style="color:#0F8B8D;font-weight:700">'+nf(x.t)+'</td><td class="n"><span class="'+(g1>=0?'up':'dn')+'">'+gTxt(g1)+'</span></td><td class="n"><span class="'+(g2>=0?'up':'dn')+'">'+gTxt(g2)+'</span></td><td class="n">'+(D.tot[cmpM].t?nf(x.t/D.tot[cmpM].t*100,1)+'%':'—')+'</td></tr>';};
+  h+=D.rows.map(r=>line(r)).join('')+line(D.tot,'tot');
+  $('#cmpTbl').innerHTML=h+'</tbody>';$('#cmpTH').textContent='Per distributor · '+lb[1];
+}
+document.querySelectorAll('#cmpSeg button').forEach(b=>b.onclick=()=>{cmpM=b.dataset.m;renderCmp();});
+function cmpSheet(wb){
+  const D=cmpData(),yl=[D.yrs[0]+(D.nm[0]<12?' ('+D.nm[0]+' bln)':''),String(D.yrs[1])];
+  const aoa=[['Perbandingan Sell In '+D.yrs[0]+' · '+D.yrs[1]+' vs Target '+D.ty],['Sell In = net retur · Distributor: '+(st.dists.length?st.dists.join(', '):'Semua')+' · Kategori: '+(st.cat||'Elite + Zak')+' · Diekspor '+new Date().toLocaleString('id-ID')],[]];
+  const fr=[];
+  TTM.forEach(([id,lbl])=>{if(!D.tot[id].has)return;aoa.push([lbl.toUpperCase()]);aoa.push(['Distributor','Sell In '+yl[0],'Sell In '+yl[1],'Target '+D.ty,D.yrs[1]+' vs '+D.yrs[0],'Target vs '+D.yrs[1],'Kontribusi Target']);
+    D.rows.concat([D.tot]).forEach(r=>{const x=r[id];if(!x.has)return;fr.push(aoa.length);const g1=grw(x.y[1],x.y[0]),g2=grw(x.t,x.y[1]);
+      aoa.push([r.g,x.y[0],x.y[1],x.t,g1===null?null:g1/100,g2===null?null:g2/100,D.tot[id].t?x.t/D.tot[id].t:null]);});aoa.push([]);});
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  fr.forEach(r=>{for(let c=1;c<=6;c++){const cl=ws[XLSX.utils.encode_cell({r,c})];if(cl&&cl.t==='n')cl.z=c<=3?'#,##0':'0.0%';}});
+  ws['!cols']=[{wch:24},{wch:20},{wch:20},{wch:20},{wch:14},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,ws,'SI vs Target per Tahun');
+}
+$('#cmpExp').onclick=()=>{if(typeof XLSX==='undefined')return toast('Modul Excel belum termuat (butuh internet). Coba lagi sebentar.');
+  try{const wb=XLSX.utils.book_new();cmpSheet(wb);const D=cmpData();
+    saveFile('SellIn_'+D.yrs[0]+'_'+D.yrs[1]+'_vs_Target_'+D.ty+'.xlsx',XLSX.write(wb,{bookType:'xlsx',type:'array'}));}catch(e){toast('Export gagal: '+e.message);}};
+function renderAll(){ if(view==='viewOutlet')renderOutlet(); else if(view==='viewSku')renderSku(); else if(view==='viewCnt')renderCnt();  else if(view==='viewChA'||view==='viewChP'||view==='viewChD')renderCharts(); else if(view==='viewPvA')renderPvA(); else if(view==='viewSls')renderSls(); else if(view==='viewFso')renderFso(); else if(view==='viewFol')renderFol(); else if(view==='viewDb')renderDb(); else if(view==='viewTT'){renderTT();renderCmp();} else {render();renderVT();} }
 const VIEWS=['viewMain','viewTT','viewOutlet','viewSku','viewCnt','viewChA','viewChP','viewChD','viewPvA','viewSls','viewFso','viewFol','viewDb'];
 document.querySelectorAll('.tabs button[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;document.querySelectorAll('.tabs button[data-v]').forEach(x=>x.classList.toggle('on',x===b));
   VIEWS.forEach(v=>$('#'+v).hidden=v!==view);renderAll();});
@@ -1583,6 +1642,7 @@ function exportExcel(){
    const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:26}].concat(MONTHS.map(()=>({wch:10})),[{wch:12},{wch:14}]);
    XLSX.utils.book_append_sheet(wb,ws,'Outlet & PO');}
 
+  cmpSheet(wb);
   addDbSheets(wb);
   /* database lengkap: lihat addDbSheets() */
   if(false){
